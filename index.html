@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kachuful</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🃏</text></svg>">
+<style>
+:root{--bg:#f4f1ea;--fg:#1d1d1b;--felt:#1f6b4a;--panel:#fff;--mut:#6b6b66;--ac:#e0a526;--red:#c0392b;--line:#d8d3c6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181a;--fg:#eeeee9;--felt:#14452f;--panel:#232426;--mut:#9a9a94;--line:#38393c}}
+:root[data-theme="dark"]{--bg:#17181a;--fg:#eeeee9;--felt:#14452f;--panel:#232426;--mut:#9a9a94;--line:#38393c}
+html,body{margin:0}body{background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+#app{max-width:720px;margin:0 auto;padding:12px}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:18px}
+code{background:var(--panel);border:1px solid var(--line);padding:2px 8px;border-radius:6px;letter-spacing:2px;font-weight:700}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+input{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);width:100%;box-sizing:border-box;margin:4px 0 8px}
+button.b{font:inherit;font-weight:600;padding:10px 16px;border-radius:10px;border:0;background:var(--ac);color:#1d1d1b;cursor:pointer;margin:3px 3px 3px 0}
+button.b.s{background:var(--bg);color:var(--fg);border:1px solid var(--line)}
+button.b:disabled{opacity:.4}
+.felt{display:grid;grid-template-areas:". t ." "l . r" ". b .";grid-template-columns:1fr 1fr 1fr;gap:8px;background:var(--felt);border-radius:16px;padding:10px;min-height:290px;color:#fff}
+.sl{background:rgba(0,0,0,.25);border-radius:12px;padding:6px 8px;text-align:center;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:center;border:2px solid transparent}
+.sl.t{border-color:var(--ac)}.sl small{opacity:.8}
+.p0{grid-area:b}.p1{grid-area:l}.p2{grid-area:t}.p3{grid-area:r}
+.cd{display:inline-block;min-width:38px;padding:6px 4px;margin:2px;border-radius:7px;background:#fbfaf6;color:#1d1d1b;font:700 16px system-ui;border:1px solid #bbb;text-align:center}
+.cd.r{color:var(--red)}
+button.cd{cursor:pointer}button.cd:disabled{opacity:.45;cursor:default}
+button.cd.ok{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac);transform:translateY(-4px)}
+.hand{text-align:center;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:4px 6px;text-align:center;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}
+.msg{text-align:center;margin:8px 0;color:var(--mut)}.tr{font-size:20px}
+</style></head>
+<body><div id="app"></div>
+<script src="peerjs.min.js"></script>
+<script>
+const SU=['♠','♥','♦','♣'],RK=['2','3','4','5','6','7','8','9','10','J','Q','K','A'],NS=[7,6,5,4,3,2,1],BN=['Asha','Ravi','Mira'];
+const su=c=>c/13|0,rk=c=>c%13,$=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const me=Math.random().toString(36).slice(2,9);
+let S=null,R=null,isHost=false,myName='',code='',wait=false,bt=null,err='';
+
+/* ---------- host engine ---------- */
+function newGame(){S={ph:'lobby',seats:[{id:me,n:myName},null,null,null],round:0,sc:[0,0,0,0],log:'',last:''}}
+function fillBots(){let b=0;S.seats=S.seats.map(s=>s||{id:'bot'+b,n:BN[b++],bot:1})}
+function deal(){const n=NS[S.round];S.n=n;S.trump=S.round%4;const d=[...Array(52).keys()];
+ for(let i=51;i>0;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}
+ S.hands=[0,1,2,3].map(i=>d.slice(i*n,i*n+n).sort((a,b)=>a-b));
+ S.dealer=S.round%4;S.bids=[null,null,null,null];S.won=[0,0,0,0];S.table=[];S.ph='bid';S.turn=(S.dealer+1)%4;S.last=''}
+function bidOpts(){const cnt=S.bids.filter(x=>x!=null).length,sum=S.bids.reduce((a,b)=>a+(b||0),0),o=[];
+ for(let v=0;v<=S.n;v++){if(cnt==3&&sum+v==S.n)continue;o.push(v)}return o}
+function legal(i){const h=S.hands[i];if(!S.table.length)return h;const ls=su(S.table[0].c),f=h.filter(c=>su(c)==ls);return f.length?f:h}
+function val(c){const ls=su(S.table[0].c);return su(c)==S.trump?100+rk(c):su(c)==ls?rk(c):-1}
+function winner(){let b=S.table[0];for(const t of S.table)if(val(t.c)>val(b.c))b=t;return b.s}
+function strength(c){return(su(c)==S.trump?100:0)+rk(c)}
+function botMove(i){const id=S.seats[i].id;
+ if(S.ph=='bid'){let x=0;for(const c of S.hands[i]){if(su(c)==S.trump)x+=rk(c)>=10?1:rk(c)>=7?.5:0;else x+=rk(c)==12?.8:rk(c)==11?.4:0}
+  const o=bidOpts(),t=Math.round(x);let v=o[0];for(const q of o)if(Math.abs(q-t)<Math.abs(v-t))v=q;return{t:'bid',id,v}}
+ const L=legal(i),need=S.bids[i]-S.won[i],lo=a=>a.reduce((p,c)=>strength(c)<strength(p)?c:p),hi=a=>a.reduce((p,c)=>strength(c)>strength(p)?c:p);
+ let c;
+ if(!S.table.length)c=need>0?hi(L):lo(L);
+ else{const best=Math.max(...S.table.map(t=>val(t.c))),w=L.filter(c=>val(c)>best),nw=L.filter(c=>val(c)<best);
+  if(need>0&&w.length)c=lo(w);else c=nw.length?lo(nw):lo(L)}
+ return{t:'play',id,c}}
+function resolve(){const w=winner();S.won[w]++;S.table=[];
+ if(!S.hands[0].length){let o=[];for(let i=0;i<4;i++){const d=S.won[i]==S.bids[i]?10+S.bids[i]:0;S.sc[i]+=d;o.push(S.seats[i].n+' +'+d)}
+  S.last=o.join(' · ');S.ph=S.round==NS.length-1?'over':'rend';S.turn=-1}
+ else S.turn=w;
+ push()}
+function act(a){if(!isHost||!S)return;
+ if(a.t=='join'){if(S.ph=='lobby'&&!S.seats.some(s=>s&&s.id==a.id)){const k=S.seats.findIndex(s=>!s);if(k>0){S.seats[k]={id:a.id,n:String(a.n||'Player').slice(0,12)};push()}}return}
+ const i=S.seats.findIndex(s=>s&&s.id==a.id);if(i<0)return;
+ if(a.t=='start'&&i==0&&(S.ph=='lobby'||S.ph=='over')){fillBots();S.sc=[0,0,0,0];S.round=0;deal()}
+ else if(a.t=='next'&&i==0&&S.ph=='rend'){S.round++;deal()}
+ else if(a.t=='bid'&&S.ph=='bid'&&S.turn==i&&bidOpts().includes(a.v)){S.bids[i]=a.v;
+  if(S.bids.every(x=>x!=null)){S.ph='play';S.turn=(S.dealer+1)%4}else S.turn=(S.turn+1)%4}
+ else if(a.t=='play'&&S.ph=='play'&&S.turn==i&&S.table.length<4&&legal(i).includes(a.c)){
+  S.hands[i]=S.hands[i].filter(c=>c!=a.c);S.table.push({s:i,c:a.c});
+  if(S.table.length==4){S.turn=-1;push();setTimeout(resolve,1500);return}S.turn=(i+1)%4}
+ else return;
+ push()}
+function push(){render();if(isHost)bcast();tick()}
+function tick(){clearTimeout(bt);if(!isHost||!S||(S.ph!='bid'&&S.ph!='play'))return;const t=S.turn;
+ if(t<0||!S.seats[t].bot)return;bt=setTimeout(()=>act(botMove(t)),900)}
+
+/* ---------- networking (PeerJS / WebRTC) ---------- */
+let conns=[],peer=null,hostConn=null;
+const ICE={config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}};
+function bcast(){const m={t:'state',s:S};conns.forEach(c=>{if(c.open)c.send(m)})}
+function connectHost(){return new Promise(res=>{
+ peer=new Peer('kful-'+code,ICE);
+ peer.on('open',()=>res(true));
+ peer.on('error',e=>{err=e.type=='unavailable-id'?'That code is taken — try again.':'Network error ('+e.type+'). Check your internet.';res(false)});
+ peer.on('connection',c=>{conns.push(c);c.on('data',d=>{if(d&&d.t=='act')act(d.a)});c.on('open',()=>bcast());c.on('close',()=>{conns=conns.filter(x=>x!==c)})});
+ setTimeout(()=>{if(!err)err='Could not reach the server.';res(false)},10000)})}
+function connectGuest(){return new Promise(res=>{
+ peer=new Peer(undefined,ICE);
+ peer.on('error',e=>{err=e.type=='peer-unavailable'?'Room not found. Check the code.':'Network error ('+e.type+').';res(false)});
+ peer.on('open',()=>{hostConn=peer.connect('kful-'+code,{reliable:true});
+  hostConn.on('open',()=>res(true));
+  hostConn.on('data',d=>{if(d&&d.t=='state'){S=d.s;wait=false;render()}});
+  hostConn.on('close',()=>{err='Disconnected from host.';S=null;wait=false;render()})});
+ setTimeout(()=>{if(!err)err='Could not connect to the host.';res(false)},12000)})}
+function send(a){a.id=me;if(isHost)act(a);else if(hostConn&&hostConn.open)hostConn.send({t:'act',a})}
+
+/* ---------- UI ---------- */
+function menu(){return`<div class=bar><b>🃏 Kachuful</b></div>
+<div class=box><label>Your name</label><input id=nm maxlength=12 placeholder="e.g. Priya">
+<button class=b data-a=solo>Play with 3 bots</button></div>
+<div class=box><b>Online with friends</b><div class=msg style="text-align:left;margin:4px 0 8px">One person hosts and shares the room code. Up to 3 friends join from anywhere (everyone needs internet); empty seats are filled by bots.</div>
+<button class=b data-a=host>Host a game</button><input id=cd maxlength=4 placeholder="Room code" style="text-transform:uppercase;margin-top:12px">
+<button class="b s" data-a=join>Join game</button>${err?`<div class=msg style="color:var(--red)">${esc(err)}</div>`:''}</div>
+<div class=msg>Rules: bid how many tricks you'll win. Hit your bid exactly to score 10 + bid, otherwise 0. The dealer can't bid so that total bids equal the cards dealt. Rounds go 7→1 cards; trump rotates ♠ ♥ ♦ ♣.</div>`}
+const cardH=(c,x='')=>`<span class="cd ${su(c)==1||su(c)==2?'r':''}" ${x}>${RK[rk(c)]}${SU[su(c)]}</span>`;
+function render(){const A=$('app');
+ if(!S){A.innerHTML=wait?`<div class=bar><b>🃏 Kachuful</b></div><div class=box>Joining room <code>${esc(code)}</code>…<br><button class="b s" data-a=leave>Cancel</button></div>`:menu();return}
+ const my=S.seats.findIndex(s=>s&&s.id==me),P=S.ph;
+ let h=`<div class=bar><b>🃏 Kachuful</b><span>${code?`Room <code>${esc(code)}</code>`:'Solo'}</span></div>`;
+ if(P=='lobby'){
+  h+=`<div class=box><b>Players (${S.seats.filter(Boolean).length}/4)</b><ol>${S.seats.map(s=>`<li>${s?esc(s.n):'<span style="color:var(--mut)">empty — bot will join</span>'}</li>`).join('')}</ol>
+  ${isHost?`<button class=b data-a=start>Start game</button><div class=msg>Share code <b>${esc(code)}</b> with friends before starting.</div>`:my<0?'<div class=msg>Room is full — you are watching.</div>':'<div class=msg>Waiting for the host to start…</div>'}</div>`;
+  h+=`<button class="b s" data-a=leave>Leave</button>`;A.innerHTML=h;return}
+ const v=my<0?0:my,pos=s=>(s-v+4)%4,T=S.turn;
+ h+=`<div class=box style="display:flex;justify-content:space-between;align-items:center"><span>Round <b>${S.round+1}/${NS.length}</b> · ${S.n} card${S.n>1?'s':''}</span><span>Trump <b class="tr" style="${S.trump==1||S.trump==2?'color:var(--red)':''}">${SU[S.trump]}</b></span></div>`;
+ h+=`<div class=felt>`+S.seats.map((s,i)=>{const t=S.table.find(x=>x.s==i);
+  return`<div class="sl p${pos(i)} ${T==i?'t':''}"><b>${esc(s.n)}${i==S.dealer?' (D)':''}${i==my?' • you':''}</b><small>bid ${S.bids[i]==null?'–':S.bids[i]} · won ${S.won[i]} · ${S.hands[i].length} left</small>${t?cardH(t.c):'<span class=cd style="visibility:hidden">·</span>'}</div>`}).join('')+`</div>`;
+ let st='';
+ if(P=='bid')st=T==my?'Your bid — how many tricks will you win?':`${esc(S.seats[T].n)} is bidding…`;
+ else if(P=='play')st=T<0?'Trick complete…':T==my?'Your turn — play a card':`${esc(S.seats[T].n)} is thinking…`;
+ else if(P=='rend')st='Round over: '+esc(S.last);
+ else{const m=Math.max(...S.sc),w=S.seats.filter((s,i)=>S.sc[i]==m).map(s=>esc(s.n)).join(' & ');st=`🏆 ${w} win${w.includes('&')?'':'s'}! Last round: ${esc(S.last)}`}
+ h+=`<div class=msg><b>${st}</b></div>`;
+ if(P=='bid'&&T==my)h+=`<div class=hand>${bidOpts().map(x=>`<button class=b data-a=bid data-v=${x}>${x}</button>`).join('')}</div>`;
+ if(P=='rend'||P=='over')h+=`<div class=hand>${isHost?`<button class=b data-a=${P=='over'?'start':'next'}>${P=='over'?'Play again':'Next round'}</button>`:'<span class=msg>Waiting for host…</span>'}</div>`;
+ if(my>=0){const L=P=='play'&&T==my?legal(my):[];
+  h+=`<div class=hand>${S.hands[my].map(c=>`<button class="cd ${su(c)==1||su(c)==2?'r':''} ${L.includes(c)?'ok':''}" data-a=play data-v=${c} ${L.includes(c)?'':'disabled'}>${RK[rk(c)]}${SU[su(c)]}</button>`).join('')}</div>`}
+ h+=`<div class=box><table><tr><th>Player</th><th>Bid</th><th>Won</th><th>Score</th></tr>${S.seats.map((s,i)=>`<tr><td>${esc(s.n)}</td><td>${S.bids[i]??'–'}</td><td>${S.won[i]}</td><td><b>${S.sc[i]}</b></td></tr>`).join('')}</table></div>
+ <button class="b s" data-a=leave>Leave game</button>`;
+ A.innerHTML=h}
+
+$('app').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const a=b.dataset.a,v=b.dataset.v;
+ const nm=()=>{myName=($('nm')?.value||'').trim().slice(0,12)||'Player'};
+ if(a=='solo'){nm();isHost=true;code='';newGame();act({t:'start',id:me})}
+ else if(a=='host'){nm();isHost=true;err='';code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
+  b.disabled=true;if(!await connectHost()){isHost=false;code='';render();return}
+  newGame();render()}
+ else if(a=='join'){nm();code=($('cd').value||'').trim().toUpperCase();if(code.length!=4){err='Enter the 4-letter room code.';render();return}
+  isHost=false;err='';wait=true;render();
+  if(!await connectGuest()){wait=false;render();return}
+  hostConn.send({t:'act',a:{t:'join',id:me,n:myName}})}
+ else if(a=='leave')location.reload();
+ else if(a=='bid')send({t:'bid',v:+v});
+ else if(a=='play')send({t:'play',c:+v});
+ else send({t:a})};
+render();
+</script></body></html>
